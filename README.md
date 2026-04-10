@@ -1,4 +1,4 @@
-# claude-managed-agent-cf
+# cma-chat
 
 Run the [`last30days`](https://github.com/mvanhorn/last30days-skill) research skill inside a [Claude Managed Agent](https://platform.claude.com/docs/en/managed-agents/quickstart) using Bun + the Anthropic TypeScript SDK.
 
