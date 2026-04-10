@@ -36,5 +36,5 @@ report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
 # cloned upstream skill repo (fetched by scripts/fetch-skill.ts)
 vendor/
 
-# skill upload cache (contains skill_id)
-.skill-cache.json
+# local cache of skill_id, agent_id, environment_id
+.cache.json

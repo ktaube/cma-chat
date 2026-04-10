@@ -23,11 +23,29 @@ bun run index.ts "claude managed agents with custom environment"
 
 Subsequent runs only need the third command. Pass any topic as the argument; defaults to `"claude managed agents with custom environment"`.
 
+### Caching
+
+After the first run, `.cache.json` holds three resource IDs:
+
+| Entry | Created by | Reused until |
+| --- | --- | --- |
+| `skill` | `upload-skill` | you run `fetch-skill --refresh` + `upload-skill` again |
+| `agent` | first `index.ts` run | agent config (system prompt / tools / skills) changes — then `beta.agents.update` bumps the version in place, id stays stable |
+| `environment` | first `index.ts` run | environment config (packages / networking) changes — then the old env is archived and a new one is created with a hash-suffixed name |
+
+Config drift is detected by SHA-256 digest of the config. Sessions are always fresh.
+
+To wipe the cached agent + environment and force fresh resources (keeps the skill):
+
+```bash
+bun run index.ts --reset "your topic"
+```
+
 To refresh the upstream skill later:
 
 ```bash
 bun run fetch-skill --refresh
-bun run upload-skill   # creates a new skill id — overwrite .skill-cache.json
+bun run upload-skill   # updates the skill entry in .cache.json
 ```
 
 ## How it works
@@ -42,8 +60,9 @@ Managed Agents has four reusable pieces:
 | **Session**     | a running agent instance inside an environment        |
 
 - `scripts/fetch-skill.ts` — `git clone --depth 1` the upstream repo into `vendor/last30days-skill`.
-- `scripts/upload-skill.ts` — walk the repo, prune docs/assets/tests/fixtures/etc., upload the remainder (SKILL.md + `scripts/**` + `pyproject.toml` + `uv.lock` + small config dirs) via `beta.skills.create`. Persists `{skill_id, latest_version}` to `.skill-cache.json`.
-- `index.ts` — read `skill_id`, `beta.agents.create` with `agent_toolset_20260401` + `skills: [{type: "custom", skill_id, version: "latest"}]`, create a cloud environment with unrestricted networking, open a session, stream the agent's output.
+- `scripts/upload-skill.ts` — walk the repo, prune docs/assets/tests/fixtures/etc., upload the remainder (SKILL.md + `scripts/**` + `pyproject.toml` + `uv.lock` + small config dirs) via `beta.skills.create`. Writes the skill entry to `.cache.json`.
+- `scripts/lib/cache.ts` — `.cache.json` helpers: load/save, SHA-256 digest of configs, `getOrCreateAgent`, `getOrCreateEnvironment`, `resetCache`.
+- `index.ts` — read the skill id, call `getOrCreateAgent` + `getOrCreateEnvironment` (reuse cached ids unless their config digest changed), create a fresh session, stream the agent's output.
 - `scripts/hello.ts` — the original "write a file and read it back" demo, preserved.
 
 ### Free-sources mode
@@ -54,15 +73,16 @@ To wire up paid sources later, add a preflight step that writes `~/.config/last3
 
 ### Preflight: Python + uv
 
-The skill needs Python 3.12+ and `uv`. The agent system prompt tells the agent to check for both and install `uv` via the official installer (`curl -LsSf https://astral.sh/uv/install.sh | sh`) if missing. `uv python install 3.12` provides a suitable Python when the base container lacks one.
+The skill needs Python 3.12+. The environment config pre-installs `uv` via `packages: { pip: ["uv"] }` — per the docs, packages are cached across sessions that share the same environment, so `uv` is already on `PATH` on the first bash call. The system prompt tells the agent to run `uv python install 3.12` and invoke scripts via `uv run --python 3.12 python ...`. The Python 3.12 install still happens per-session (file state isn't shared across sessions), but it's much faster than a `curl | sh` bootstrap.
 
 ## Files
 
 - `index.ts` — the last30days runner
 - `scripts/fetch-skill.ts` — clone upstream
 - `scripts/upload-skill.ts` — upload to `beta.skills`
+- `scripts/lib/cache.ts` — cache helpers + digest-based invalidation
 - `scripts/hello.ts` — original hello-world demo
-- `.skill-cache.json` — persisted skill id (gitignored)
+- `.cache.json` — persisted `{skill, agent, environment}` (gitignored)
 - `vendor/last30days-skill/` — cloned upstream (gitignored)
 
 ## Docs

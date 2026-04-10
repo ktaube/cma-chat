@@ -1,18 +1,17 @@
 #!/usr/bin/env bun
 // Walk vendor/last30days-skill, upload a pruned file set via beta.skills.create,
-// and persist {skill_id, version, display_title} to .skill-cache.json.
+// and persist the skill entry to the shared .cache.json.
 //
 // All uploaded files must live under a single top-level directory whose root contains SKILL.md.
 // We use "last30days/" as that top-level prefix.
 
 import Anthropic, { toFile } from "@anthropic-ai/sdk";
 import { createReadStream, existsSync, readdirSync, statSync } from "node:fs";
-import { writeFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
+import { updateCache } from "./lib/cache.ts";
 
 const SKILL_DIR = "vendor/last30days-skill";
 const TOP_LEVEL = "last30days"; // required root dir inside the upload
-const CACHE_FILE = ".skill-cache.json";
 const DISPLAY_TITLE = "last30days";
 
 // Top-level dirs/files to skip entirely. Everything else under SKILL_DIR gets uploaded
@@ -89,18 +88,13 @@ const skill = await client.beta.skills.create({
 console.log(`skill:          ${skill.id}`);
 console.log(`latest_version: ${skill.latest_version}`);
 
-writeFileSync(
-  CACHE_FILE,
-  JSON.stringify(
-    {
-      skill_id: skill.id,
-      latest_version: skill.latest_version,
-      display_title: skill.display_title,
-      created_at: skill.created_at,
-      file_count: localPaths.length,
-    },
-    null,
-    2,
-  ) + "\n",
-);
-console.log(`wrote ${CACHE_FILE}`);
+updateCache({
+  skill: {
+    skill_id: skill.id,
+    latest_version: skill.latest_version,
+    display_title: skill.display_title,
+    created_at: skill.created_at,
+    file_count: localPaths.length,
+  },
+});
+console.log("updated .cache.json");
